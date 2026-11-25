@@ -1,0 +1,49 @@
+name: ci
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+
+    steps:
+      # 1. Récupérer le code
+      - name: Récupérer le code
+        uses: actions/checkout@v7
+
+      # 2. Installer Node.js 24
+      - name: Installer Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24.22.3'
+
+      # 3. Installer les dépendances et lancer les vérifications
+      - name: Installer les dépendances
+        run: npm ci
+        working-directory: app
+
+      - name: Vérifier le code
+        run: npm run lint
+        working-directory: app
+
+      - name: Lancer les tests
+        run: npm test
+        working-directory: app
+
+      # 4. Construire l'image Docker
+      - name: Construire l'image Docker
+        run: docker build app
+
+      # 5. Publier le rapport de tests, même en cas d'échec
+      - name: Publier le rapport de tests
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: rapport-de-tests
+          path: app/reports/junit.xml
