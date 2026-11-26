@@ -1,3 +1,4 @@
+
 name: ci
 
 on:
@@ -9,21 +10,18 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  verifier:
     runs-on: ubuntu-24.04
 
     steps:
-      # 1. Récupérer le code
       - name: Récupérer le code
         uses: actions/checkout@v7
 
-      # 2. Installer Node.js 24
       - name: Installer Node.js
         uses: actions/setup-node@v7
         with:
           node-version: '24.22.3'
 
-      # 3. Installer les dépendances et lancer les vérifications
       - name: Installer les dépendances
         run: npm ci
         working-directory: app
@@ -36,14 +34,46 @@ jobs:
         run: npm test
         working-directory: app
 
-      # 4. Construire l'image Docker
       - name: Construire l'image Docker
         run: docker build app
 
-      # 5. Publier le rapport de tests, même en cas d'échec
       - name: Publier le rapport de tests
         if: always()
         uses: actions/upload-artifact@v6
         with:
           name: rapport-de-tests
           path: app/reports/junit.xml
+
+  publier:
+    needs: verifier
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v7
+
+      - name: Définir le nom de l'image
+        id: image
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - name: Connexion à GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Construire et publier l'image
+        uses: docker/build-push-action@v7
+        with:
+          context: app
+          push: true
+          tags: ${{ steps.image.outputs.image }}:${{ github.sha }}
+          build-args: |
+            APP_COMMIT=${{ github.sha }}
+            APP_VERSION=1.0.0
